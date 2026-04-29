@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SSH Attacker Lab — HoneyGrid</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060810;--bg1:#0b0e16;--bg2:#10141f;--bg3:#161c2a;
+  --b0:rgba(255,255,255,0.06);--b1:rgba(255,255,255,0.1);
+  --t0:#e8edf5;--t1:#8892a4;--t2:#4a5568;
+  --red:#ff4757;--red-bg:rgba(255,71,87,0.1);--red-bdr:rgba(255,71,87,0.25);
+  --green:#2ecc71;--grn-bg:rgba(46,204,113,0.09);--grn-bdr:rgba(46,204,113,0.22);
+  --amber:#ffb627;--amb-bg:rgba(255,182,39,0.1);--amb-bdr:rgba(255,182,39,0.22);
+  --teal:#00d2c8;
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+}
+body{font-family:var(--sans);background:var(--bg);color:var(--t0);min-height:100vh;font-size:13px}
+.topbar{height:46px;background:var(--bg1);border-bottom:1px solid var(--b0);
+  display:flex;align-items:center;padding:0 20px;gap:12px;position:sticky;top:0;z-index:10}
+.back{color:var(--t1);text-decoration:none;font-size:12px;display:flex;align-items:center;gap:5px}
+.back:hover{color:var(--t0)}
+.service-badge{padding:3px 10px;border-radius:100px;font-family:var(--mono);font-size:10px;
+  background:var(--red-bg);border:1px solid var(--red-bdr);color:var(--red)}
+.page-title{font-weight:600;font-size:14px}
+.nav-links{margin-left:auto;display:flex;gap:8px}
+.nav-link{padding:4px 10px;border-radius:5px;border:1px solid var(--b0);color:var(--t1);
+  text-decoration:none;font-size:11px;transition:all .14s}
+.nav-link:hover{background:var(--bg2);color:var(--t0)}
+.nav-link.active{background:var(--red-bg);border-color:var(--red-bdr);color:var(--red)}
+
+.layout{display:grid;grid-template-columns:380px 1fr;gap:0;height:calc(100vh - 46px)}
+.sidebar{background:var(--bg1);border-right:1px solid var(--b0);overflow-y:auto;padding:20px}
+.main{overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+
+h3{font-size:12px;font-weight:600;color:var(--t0);margin-bottom:12px;letter-spacing:.02em}
+.label{display:block;font-size:10px;font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--t2);margin-bottom:5px}
+input,select,textarea{width:100%;padding:8px 10px;background:var(--bg2);border:1px solid var(--b1);
+  border-radius:5px;color:var(--t0);font-family:var(--mono);font-size:12px;outline:none;transition:border .14s}
+input:focus,select:focus,textarea:focus{border-color:var(--red)}
+select option{background:var(--bg2)}
+.field{margin-bottom:12px}
+.btn{width:100%;padding:9px;border-radius:6px;border:none;cursor:pointer;font-family:var(--sans);
+  font-size:13px;font-weight:500;transition:all .14s}
+.btn-attack{background:var(--red);color:#fff}
+.btn-attack:hover{background:#ff6370}
+.btn-attack:disabled{background:rgba(255,71,87,0.4);cursor:not-allowed}
+.btn-clear{background:var(--bg2);border:1px solid var(--b1);color:var(--t1);margin-top:6px}
+.btn-clear:hover{background:var(--bg3);color:var(--t0)}
+.divider{height:1px;background:var(--b0);margin:16px 0}
+
+/* wordlist */
+.wordlist-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.wordlist-area{height:100px;resize:vertical;font-size:11px;line-height:1.6}
+.count-badge{font-family:var(--mono);font-size:10px;color:var(--t2);margin-top:3px}
+
+/* attack mode */
+.mode-tabs{display:flex;gap:4px;margin-bottom:14px}
+.mode-tab{flex:1;padding:6px;border:1px solid var(--b1);border-radius:5px;background:transparent;
+  color:var(--t1);cursor:pointer;font-size:11px;font-family:var(--sans);transition:all .12s;text-align:center}
+.mode-tab.on{background:var(--red-bg);border-color:var(--red-bdr);color:var(--red)}
+
+/* terminal */
+.terminal{background:var(--bg1);border:1px solid var(--b0);border-radius:8px;overflow:hidden;flex:1;display:flex;flex-direction:column}
+.term-header{padding:8px 14px;border-bottom:1px solid var(--b0);display:flex;align-items:center;gap:8px}
+.term-dots{display:flex;gap:5px}
+.td{width:10px;height:10px;border-radius:50%}
+.td-r{background:#ff5f56}.td-y{background:#ffbd2e}.td-g{background:#27c93f}
+.term-label{font-family:var(--mono);font-size:10px;color:var(--t2);margin-left:4px}
+.term-status{margin-left:auto;font-family:var(--mono);font-size:10px}
+.term-body{flex:1;overflow-y:auto;padding:14px;font-family:var(--mono);font-size:11px;
+  line-height:1.7;max-height:420px}
+.term-body::-webkit-scrollbar{width:4px}
+.term-body::-webkit-scrollbar-thumb{background:var(--bg3)}
+
+.log-send{color:var(--amber)}
+.log-recv{color:var(--green)}
+.log-info{color:var(--t2)}
+.log-err{color:var(--red)}
+.log-success{color:var(--teal)}
+.log-attempt{color:var(--t1)}
+.log-fail{color:#ff6370}
+.prompt{color:var(--red);user-select:none}
+
+/* stats bar */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stat-mini{background:var(--bg1);border:1px solid var(--b0);border-radius:6px;padding:10px 12px;text-align:center}
+.stat-mini-val{font-family:var(--mono);font-size:18px;font-weight:600;color:var(--t0)}
+.stat-mini-lbl{font-size:10px;color:var(--t2);margin-top:2px}
+
+/* progress */
+.progress-wrap{background:var(--bg2);border-radius:3px;height:5px;overflow:hidden;margin-top:8px}
+.progress-bar{height:100%;background:var(--red);border-radius:3px;transition:width .2s;width:0}
+
+/* presets */
+.preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.preset-btn{padding:5px 8px;border:1px solid var(--b0);border-radius:4px;background:var(--bg2);
+  color:var(--t1);cursor:pointer;font-size:10px;font-family:var(--mono);text-align:left;transition:all .12s}
+.preset-btn:hover{border-color:var(--b1);color:var(--t0);background:var(--bg3)}
+
+.section{background:var(--bg1);border:1px solid var(--b0);border-radius:8px;padding:14px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="back" href="/">← Dashboard</a>
+  <span class="service-badge">SSH :2222</span>
+  <span class="page-title">SSH Attacker Lab</span>
+  <div class="nav-links">
+    <a class="nav-link active" href="/lab/ssh">SSH</a>
+    <a class="nav-link" href="/lab/ftp">FTP</a>
+    <a class="nav-link" href="/lab/http">HTTP</a>
+  </div>
+</div>
+
+<div class="layout">
+<!-- ── CONTROL PANEL ── -->
+<div class="sidebar">
+  <h3>Attack Configuration</h3>
+
+  <div class="mode-tabs">
+    <button class="mode-tab on" onclick="setMode('single',this)">Single</button>
+    <button class="mode-tab" onclick="setMode('bruteforce',this)">Brute-force</button>
+    <button class="mode-tab" onclick="setMode('spray',this)">Password Spray</button>
+  </div>
+
+  <!-- single mode -->
+  <div id="mode-single">
+    <div class="field">
+      <label class="label">Username</label>
+      <input id="s-user" type="text" value="root" placeholder="root">
+    </div>
+    <div class="field">
+      <label class="label">Password</label>
+      <input id="s-pass" type="text" value="password123" placeholder="password">
+    </div>
+  </div>
+
+  <!-- bruteforce mode -->
+  <div id="mode-bruteforce" style="display:none">
+    <div class="field">
+      <label class="label">Username (fixed)</label>
+      <input id="bf-user" type="text" value="root">
+    </div>
+    <div class="field">
+      <label class="label">Password wordlist (one per line)</label>
+      <textarea id="bf-passes" class="wordlist-area">123456
+password
+admin
+root
+letmein
+qwerty
+12345678
+abc123
+monkey
+1234
+dragon
+master
+welcome
+pass
+test
+raspberry
+alpine
+toor</textarea>
+      <div class="count-badge" id="bf-count">18 passwords</div>
+    </div>
+    <div class="field">
+      <label class="label">Delay between attempts (ms)</label>
+      <input id="bf-delay" type="number" value="300" min="0" max="5000">
+    </div>
+  </div>
+
+  <!-- spray mode -->
+  <div id="mode-spray" style="display:none">
+    <div class="field">
+      <label class="label">Password (fixed)</label>
+      <input id="sp-pass" type="text" value="password123">
+    </div>
+    <div class="field">
+      <label class="label">Username list (one per line)</label>
+      <textarea id="sp-users" class="wordlist-area">root
+admin
+ubuntu
+pi
+oracle
+git
+deploy
+jenkins
+nagios
+postgres</textarea>
+      <div class="count-badge" id="sp-count">10 usernames</div>
+    </div>
+    <div class="field">
+      <label class="label">Delay between attempts (ms)</label>
+      <input id="sp-delay" type="number" value="400" min="0" max="5000">
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div style="margin-bottom:10px">
+    <label class="label">Quick Presets</label>
+    <div class="preset-grid">
+      <button class="preset-btn" onclick="applyPreset('default')">Default creds</button>
+      <button class="preset-btn" onclick="applyPreset('iot')">IoT defaults</button>
+      <button class="preset-btn" onclick="applyPreset('cloud')">Cloud users</button>
+      <button class="preset-btn" onclick="applyPreset('rockyou')">RockYou top-10</button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <button class="btn btn-attack" id="attackBtn" onclick="startAttack()">⚡ Launch Attack</button>
+  <button class="btn btn-clear" onclick="clearTerminal()">Clear Terminal</button>
+
+  <div id="progress-section" style="display:none;margin-top:14px">
+    <div style="display:flex;justify-content:space-between;font-size:10px;font-family:var(--mono);color:var(--t2);margin-bottom:4px">
+      <span id="prog-label">Attempting...</span>
+      <span id="prog-pct">0%</span>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="prog-bar"></div></div>
+    <button class="btn btn-clear" style="margin-top:8px" onclick="stopAttack()">■ Stop</button>
+  </div>
+</div>
+
+<!-- ── TERMINAL + STATS ── -->
+<div class="main">
+  <div class="stats-row">
+    <div class="stat-mini"><div class="stat-mini-val" id="st-attempts">0</div><div class="stat-mini-lbl">Attempts</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-failed" style="color:var(--red)">0</div><div class="stat-mini-lbl">Failed</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-elapsed" style="color:var(--amber)">0s</div><div class="stat-mini-lbl">Elapsed</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-rate" style="color:var(--teal)">0/s</div><div class="stat-mini-lbl">Rate</div></div>
+  </div>
+
+  <div class="terminal" style="flex:1">
+    <div class="term-header">
+      <div class="term-dots"><div class="td td-r"></div><div class="td td-y"></div><div class="td td-g"></div></div>
+      <span class="term-label">ssh-lab@honeygrid — tcp://127.0.0.1:2222</span>
+      <span class="term-status" id="term-status" style="color:var(--t2)">idle</span>
+    </div>
+    <div class="term-body" id="terminal">
+      <div class="log-info">HoneyGrid SSH Lab — ready</div>
+      <div class="log-info">Target: <span style="color:var(--teal)">127.0.0.1:2222</span> (fake_ssh honeypot)</div>
+      <div class="log-info">All attempts are logged to the dashboard in real-time.</div>
+      <div class="log-info" style="margin-top:6px">Configure attack on the left, then click <span style="color:var(--red)">Launch Attack</span>.</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h3 style="margin-bottom:8px">How SSH Brute-Force Works</h3>
+    <div style="font-size:12px;color:var(--t1);line-height:1.7">
+      This lab sends real <code style="font-family:var(--mono);color:var(--teal)">SSH_MSG_USERAUTH_REQUEST</code> packets over TCP to the honeypot.
+      The honeypot responds with <code style="font-family:var(--mono);color:var(--red)">SSH_MSG_USERAUTH_FAILURE</code> — credentials are captured and logged to the dashboard.
+      Real SSH brute-force tools work identically (Hydra, Medusa, Metasploit auxiliary/scanner/ssh/ssh_login).
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+let mode = 'single', running = false, stopFlag = false;
+let attempts = 0, failed = 0, startTime = null;
+
+function setMode(m, btn) {
+  mode = m;
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('on'));
+  btn.classList.add('on');
+  ['single','bruteforce','spray'].forEach(x =>
+    document.getElementById('mode-'+x).style.display = x===m ? '' : 'none');
+}
+
+function log(cls, msg) {
+  const t = document.getElementById('terminal');
+  const d = document.createElement('div');
+  d.className = cls;
+  d.innerHTML = msg;
+  t.appendChild(d);
+  t.scrollTop = t.scrollHeight;
+}
+
+function clearTerminal() {
+  document.getElementById('terminal').innerHTML =
+    '<div class="log-info">Terminal cleared.</div>';
+  attempts = failed = 0;
+  updateStats();
+}
+
+function setStatus(s, color='var(--t2)') {
+  const el = document.getElementById('term-status');
+  el.textContent = s; el.style.color = color;
+}
+
+function updateStats() {
+  document.getElementById('st-attempts').textContent = attempts;
+  document.getElementById('st-failed').textContent = failed;
+  if (startTime) {
+    const sec = ((Date.now()-startTime)/1000).toFixed(1);
+    document.getElementById('st-elapsed').textContent = sec+'s';
+    document.getElementById('st-rate').textContent = attempts ? (attempts/sec).toFixed(1)+'/s' : '0/s';
+  }
+}
+
+async function singleAttempt(user, pass) {
+  log('log-attempt', `<span class="prompt">$</span> ssh ${user}@127.0.0.1 -p 2222  <span style="color:var(--t2)">(pass: ${pass})</span>`);
+  const res = await fetch('/proxy/ssh', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({username: user, password: pass})
+  }).then(r=>r.json()).catch(e=>({error:e.message}));
+
+  if (res.error) { log('log-err', `  ERROR: ${res.error}`); return; }
+
+  (res.log||[]).forEach(entry => {
+    if (entry.dir==='send') log('log-send', `  → ${entry.data}`);
+    else log('log-recv', `  ← ${entry.data}`);
+  });
+  log('log-fail', `  ✗ ${res.result||'Authentication failed'}`);
+  log('', '');
+}
+
+async function startAttack() {
+  if (running) return;
+  running = true; stopFlag = false;
+  startTime = Date.now();
+  document.getElementById('attackBtn').disabled = true;
+  setStatus('running', 'var(--red)');
+
+  if (mode === 'single') {
+    const u = document.getElementById('s-user').value;
+    const p = document.getElementById('s-pass').value;
+    log('log-info', `━━ Single attempt: ${u}:${p} ━━`);
+    await singleAttempt(u, p);
+    attempts++; failed++;
+    updateStats();
+
+  } else if (mode === 'bruteforce') {
+    const user = document.getElementById('bf-user').value;
+    const passes = document.getElementById('bf-passes').value.split('\n').map(s=>s.trim()).filter(Boolean);
+    const delay = parseInt(document.getElementById('bf-delay').value)||300;
+    document.getElementById('progress-section').style.display='';
+    log('log-info', `━━ Brute-force: ${passes.length} passwords against "${user}" ━━`);
+
+    for (let i = 0; i < passes.length; i++) {
+      if (stopFlag) { log('log-info','  ■ Stopped by user'); break; }
+      const pct = Math.round((i/passes.length)*100);
+      document.getElementById('prog-bar').style.width = pct+'%';
+      document.getElementById('prog-pct').textContent = pct+'%';
+      document.getElementById('prog-label').textContent = `${i+1}/${passes.length}: ${passes[i]}`;
+      await singleAttempt(user, passes[i]);
+      attempts++; failed++; updateStats();
+      if (delay > 0) await sleep(delay);
+    }
+    document.getElementById('prog-bar').style.width='100%';
+    document.getElementById('prog-pct').textContent='100%';
+    log('log-info', `━━ Brute-force complete: ${attempts} attempts ━━`);
+
+  } else if (mode === 'spray') {
+    const pass = document.getElementById('sp-pass').value;
+    const users = document.getElementById('sp-users').value.split('\n').map(s=>s.trim()).filter(Boolean);
+    const delay = parseInt(document.getElementById('sp-delay').value)||400;
+    document.getElementById('progress-section').style.display='';
+    log('log-info', `━━ Password spray: "${pass}" across ${users.length} usernames ━━`);
+
+    for (let i = 0; i < users.length; i++) {
+      if (stopFlag) { log('log-info','  ■ Stopped by user'); break; }
+      const pct = Math.round((i/users.length)*100);
+      document.getElementById('prog-bar').style.width = pct+'%';
+      document.getElementById('prog-pct').textContent = pct+'%';
+      document.getElementById('prog-label').textContent = `${i+1}/${users.length}: ${users[i]}`;
+      await singleAttempt(users[i], pass);
+      attempts++; failed++; updateStats();
+      if (delay > 0) await sleep(delay);
+    }
+    log('log-info', `━━ Spray complete: ${attempts} attempts ━━`);
+  }
+
+  running = false;
+  document.getElementById('attackBtn').disabled = false;
+  document.getElementById('progress-section').style.display='none';
+  setStatus('done', 'var(--green)');
+  updateStats();
+}
+
+function stopAttack() { stopFlag = true; }
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// Wordlist counters
+document.getElementById('bf-passes').addEventListener('input', e => {
+  const n = e.target.value.split('\n').filter(s=>s.trim()).length;
+  document.getElementById('bf-count').textContent = n + ' passwords';
+});
+document.getElementById('sp-users').addEventListener('input', e => {
+  const n = e.target.value.split('\n').filter(s=>s.trim()).length;
+  document.getElementById('sp-count').textContent = n + ' usernames';
+});
+
+const PRESETS = {
+  default: {users:'root\nadmin\nuser\ntest', passes:'123456\npassword\nadmin\nroot\nletmein'},
+  iot:     {users:'root\nadmin\npi\nubuntu', passes:'admin\npassword\n1234\nalpine\nraspberry\ntoor'},
+  cloud:   {users:'ubuntu\nec2-user\ncentos\nazure\ngcp', passes:'changeme\nwelcome\nCloud123!\nP@ssw0rd'},
+  rockyou: {users:'root', passes:'123456\npassword\n12345678\nqwerty\nabc123\nmonkey\n1234567\nletmein\n111111\n1234567890'},
+};
+function applyPreset(p) {
+  const pre = PRESETS[p];
+  if (!pre) return;
+  if (mode==='bruteforce') {
+    document.getElementById('bf-user').value = pre.users.split('\n')[0];
+    document.getElementById('bf-passes').value = pre.passes;
+    document.getElementById('bf-count').textContent = pre.passes.split('\n').length + ' passwords';
+  } else if (mode==='spray') {
+    document.getElementById('sp-users').value = pre.users;
+    document.getElementById('sp-count').textContent = pre.users.split('\n').length + ' usernames';
+    document.getElementById('sp-pass').value = pre.passes.split('\n')[0];
+  } else {
+    const [u,pw] = [pre.users.split('\n')[0], pre.passes.split('\n')[0]];
+    document.getElementById('s-user').value=u;
+    document.getElementById('s-pass').value=pw;
+  }
+}
+
+// Live stats update
+setInterval(updateStats, 1000);
+</script>
+</body>
+</html>

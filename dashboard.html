@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HoneyGrid — Threat Intelligence Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg0:#060810;--bg1:#0b0e16;--bg2:#10141f;--bg3:#161c2a;--bg4:#1d2438;
+  --b0:rgba(255,255,255,0.05);--b1:rgba(255,255,255,0.09);--b2:rgba(255,255,255,0.14);
+  --t0:#e8edf5;--t1:#8892a4;--t2:#4a5568;--t3:#2d3444;
+  --red:#ff4757;--red-bg:rgba(255,71,87,0.1);--red-bdr:rgba(255,71,87,0.22);
+  --amber:#ffb627;--amb-bg:rgba(255,182,39,0.1);--amb-bdr:rgba(255,182,39,0.22);
+  --blue:#4d9fff;--blue-bg:rgba(77,159,255,0.1);--blue-bdr:rgba(77,159,255,0.22);
+  --green:#2ecc71;--grn-bg:rgba(46,204,113,0.09);--grn-bdr:rgba(46,204,113,0.2);
+  --teal:#00d2c8;--purple:#b06eff;
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+  --r:5px;--r2:9px;--r3:13px;
+}
+html,body{height:100%;font-family:var(--sans);background:var(--bg0);color:var(--t0);font-size:13px;line-height:1.5}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:4px}
+
+/* SIDEBAR */
+.sidebar{
+  position:fixed;top:0;left:0;bottom:0;width:220px;z-index:60;
+  background:var(--bg1);border-right:1px solid var(--b0);
+  display:flex;flex-direction:column;
+}
+.brand{padding:15px 18px;border-bottom:1px solid var(--b0);display:flex;align-items:center;gap:10px}
+.brand-icon{width:30px;height:30px;border-radius:7px;background:var(--red-bg);border:1px solid var(--red-bdr);
+  display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:10px;font-weight:600;color:var(--red)}
+.brand-name{font-weight:600;font-size:14px;color:var(--t0)}
+.brand-ver{font-family:var(--mono);font-size:9px;color:var(--t2);margin-top:1px}
+.nav{padding:10px 0;flex:1;overflow-y:auto}
+.nav-section{padding:6px 18px 2px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);margin-top:6px}
+.nav-item{display:flex;align-items:center;gap:9px;padding:7px 18px;cursor:pointer;
+  color:var(--t1);font-size:12px;transition:all .12s;border-left:2px solid transparent;user-select:none}
+.nav-item:hover{background:var(--bg2);color:var(--t0)}
+.nav-item.active{background:var(--bg2);color:var(--t0);border-left-color:var(--red)}
+.nav-icon{width:14px;height:14px;flex-shrink:0;opacity:.65}
+.nav-badge{margin-left:auto;padding:1px 6px;border-radius:100px;font-family:var(--mono);
+  font-size:9px;background:var(--red-bg);color:var(--red);border:1px solid var(--red-bdr)}
+.svc-footer{padding:10px 12px;border-top:1px solid var(--b0);display:flex;flex-direction:column;gap:4px}
+.svc-row{display:flex;align-items:center;justify-content:space-between;padding:5px 8px;
+  border-radius:var(--r);background:var(--bg2);border:1px solid var(--b0)}
+.svc-name{font-family:var(--mono);font-size:10px;color:var(--t1)}
+.svc-port{font-family:var(--mono);font-size:9px;color:var(--t2)}
+.svc-dot{width:6px;height:6px;border-radius:50%}
+.dot-green{background:var(--green);box-shadow:0 0 5px var(--green)}
+.dot-blue{background:var(--blue);box-shadow:0 0 5px var(--blue)}
+
+/* TOPBAR */
+.topbar{
+  position:fixed;top:0;left:220px;right:0;height:46px;z-index:50;
+  background:rgba(6,8,16,0.94);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--b1);
+  display:flex;align-items:center;padding:0 18px;gap:10px;
+}
+.page-title{font-family:var(--mono);font-size:11px;color:var(--t1);letter-spacing:.05em;text-transform:uppercase}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:9px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:100px;font-family:var(--mono);font-size:10px;letter-spacing:.03em}
+.chip-red{background:var(--red-bg);border:1px solid var(--red-bdr);color:var(--red)}
+.chip-green{background:var(--grn-bg);border:1px solid var(--grn-bdr);color:var(--green)}
+.chip-amber{background:var(--amb-bg);border:1px solid var(--amb-bdr);color:var(--amber)}
+.dot-pulse{width:5px;height:5px;border-radius:50%;background:currentColor;animation:pulse 1.3s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.clock{font-family:var(--mono);font-size:11px;color:var(--t2)}
+.btn{padding:5px 11px;border-radius:var(--r);border:1px solid var(--b1);background:transparent;
+  color:var(--t1);cursor:pointer;font-family:var(--sans);font-size:11px;transition:all .14s}
+.btn:hover{background:var(--bg3);color:var(--t0);border-color:var(--b2)}
+
+/* MAIN */
+.main{margin-left:220px;padding-top:46px;min-height:100vh}
+.content{padding:18px;display:flex;flex-direction:column;gap:14px}
+
+/* STAT GRID */
+.stat-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:9px}
+@media(max-width:1100px){.stat-grid{grid-template-columns:repeat(3,1fr)}}
+.stat{background:var(--bg1);border:1px solid var(--b0);border-radius:var(--r2);padding:13px 15px;position:relative;overflow:hidden}
+.stat::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px}
+.stat.c-red::after{background:var(--red)}
+.stat.c-amber::after{background:var(--amber)}
+.stat.c-blue::after{background:var(--blue)}
+.stat.c-green::after{background:var(--green)}
+.stat.c-teal::after{background:var(--teal)}
+.stat.c-purple::after{background:var(--purple)}
+.stat-lbl{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--t2);margin-bottom:9px}
+.stat-num{font-family:var(--mono);font-size:26px;font-weight:600;color:var(--t0);line-height:1}
+.stat-sub{font-size:10px;color:var(--t2);margin-top:5px}
+
+/* ROWS */
+.row{display:grid;gap:12px}
+.r64{grid-template-columns:3fr 2fr}
+.r3{grid-template-columns:1fr 1fr 1fr}
+.r48{grid-template-columns:2fr 3fr}
+@media(max-width:960px){.r64,.r3,.r48{grid-template-columns:1fr}}
+
+/* CARD */
+.card{background:var(--bg1);border:1px solid var(--b0);border-radius:var(--r3);overflow:hidden}
+.card-hdr{padding:12px 15px;border-bottom:1px solid var(--b0);display:flex;align-items:center;gap:8px}
+.card-title{font-weight:500;font-size:12px;letter-spacing:.01em;color:var(--t0)}
+.card-meta{font-family:var(--mono);font-size:10px;color:var(--t2);margin-left:auto}
+.card-body{padding:13px 15px}
+
+/* CHART */
+.chart-box{position:relative;width:100%}
+
+/* TABLE */
+.tbl-wrap{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse}
+table.t thead th{padding:7px 12px;text-align:left;font-family:var(--mono);font-size:9px;
+  letter-spacing:.07em;text-transform:uppercase;color:var(--t2);border-bottom:1px solid var(--b1);white-space:nowrap;font-weight:400}
+table.t tbody td{padding:6px 12px;border-bottom:1px solid var(--b0);font-family:var(--mono);
+  font-size:11px;color:var(--t1);white-space:nowrap;vertical-align:middle}
+table.t tbody tr:last-child td{border-bottom:none}
+table.t tbody tr:hover td{background:var(--bg2)}
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:3px;
+  font-family:var(--mono);font-size:9px;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+.badge-ssh{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bdr)}
+.badge-ftp{background:var(--amb-bg);color:var(--amber);border:1px solid var(--amb-bdr)}
+.badge-http{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-bdr)}
+.ip-btn{color:var(--teal);background:none;border:none;cursor:pointer;font-family:var(--mono);font-size:11px;padding:0}
+.ip-btn:hover{text-decoration:underline}
+.user-cell{color:var(--green)}
+.pass-cell{color:var(--red)}
+.dim{color:var(--t2)}
+
+/* BAR LIST */
+.bar-list{display:flex;flex-direction:column;gap:7px}
+.bar-item{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;row-gap:3px}
+.bar-name{font-family:var(--mono);font-size:10px;color:var(--t1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-cnt{font-family:var(--mono);font-size:10px;color:var(--t2)}
+.bar-track{grid-column:1/-1;height:3px;background:var(--bg3);border-radius:2px}
+.bar-fill{height:100%;border-radius:2px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.fill-red{background:var(--red)}
+.fill-amber{background:var(--amber)}
+.fill-blue{background:var(--blue)}
+.fill-teal{background:var(--teal)}
+.fill-purple{background:var(--purple)}
+
+/* FEED */
+.feed{display:flex;flex-direction:column;gap:2px;max-height:280px;overflow-y:auto}
+.feed-row{display:flex;align-items:baseline;gap:8px;padding:4px 7px;border-radius:var(--r);font-family:var(--mono);font-size:10px}
+.feed-row:hover{background:var(--bg2)}
+.feed-row.new-ev{animation:evIn .45s ease}
+@keyframes evIn{from{background:rgba(77,159,255,0.1);padding-left:14px}to{padding-left:7px}}
+.ft{color:var(--t3);flex-shrink:0;width:52px}
+.fi{color:var(--teal);flex-shrink:0;width:112px;overflow:hidden;text-overflow:ellipsis}
+.fm{color:var(--t1);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm b{color:var(--t0)}
+.fm .r{color:var(--red)}
+.fm .g{color:var(--green)}
+.fm .a{color:var(--amber)}
+.fm .d{color:var(--t2)}
+
+/* GEO */
+.geo-list{display:flex;flex-direction:column;gap:7px}
+.geo-item{display:flex;align-items:center;gap:8px}
+.geo-flag{font-size:13px;width:20px;text-align:center;flex-shrink:0}
+.geo-name{font-size:11px;color:var(--t1);min-width:86px}
+.geo-bw{flex:1;height:4px;background:var(--bg3);border-radius:2px}
+.geo-bf{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--purple),var(--teal))}
+.geo-n{font-family:var(--mono);font-size:10px;color:var(--t2);min-width:28px;text-align:right}
+
+/* BLOCKED */
+.blocked-list{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow-y:auto}
+.b-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:var(--r);
+  background:var(--red-bg);border:1px solid var(--red-bdr)}
+.b-ip{font-family:var(--mono);font-size:10px;color:var(--red);flex:1}
+.b-why{font-size:9px;color:rgba(255,71,87,.5)}
+.b-when{font-family:var(--mono);font-size:9px;color:var(--t2)}
+
+/* TABS */
+.tab-bar{display:flex;gap:4px;padding:0 15px;border-bottom:1px solid var(--b0)}
+.tab{padding:8px 13px;border:none;background:none;color:var(--t2);cursor:pointer;
+  font-family:var(--sans);font-size:11px;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .12s}
+.tab.on{color:var(--t0);border-bottom-color:var(--red)}
+.tab:hover:not(.on){color:var(--t1)}
+
+.empty{text-align:center;padding:22px;font-size:11px;color:var(--t2)}
+.filter-banner{padding:7px 15px;background:var(--blue-bg);border-bottom:1px solid var(--blue-bdr);
+  font-size:11px;color:var(--blue);font-family:var(--mono);display:flex;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-icon">HG</div>
+    <div><div class="brand-name">HoneyGrid</div><div class="brand-ver">v1.0 · LOW-INTERACTION</div></div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Monitor</div>
+    <div class="nav-item active" data-page="overview">
+      <svg class="nav-icon" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="8" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8" y="8" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
+      Overview
+    </div>
+    <div class="nav-item" data-page="events">
+      <svg class="nav-icon" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M2 7h7M2 10.5h9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      Event Log
+      <span class="nav-badge" id="badge-events">0</span>
+    </div>
+    <div class="nav-item" data-page="credentials">
+      <svg class="nav-icon" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="5" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M2 13c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      Credentials
+    </div>
+    <div class="nav-item" data-page="geo">
+      <svg class="nav-icon" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M7 1.5c-1.8 1.8-1.8 7.2 0 11M7 1.5c1.8 1.8 1.8 7.2 0 11M1.5 7h11" stroke="currentColor" stroke-width="1.2"/></svg>
+      Geographic
+    </div>
+    <div class="nav-section">Manage</div>
+    <div class="nav-item" data-page="blocked">
+      <svg class="nav-icon" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 3.5l7 7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      Blocked IPs
+      <span class="nav-badge" id="badge-blocked">0</span>
+    </div>
+    <div class="nav-item" data-page="http">
+      <svg class="nav-icon" viewBox="0 0 14 14" fill="none"><rect x="1" y="3" width="12" height="9" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M4 3V2M10 3V2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M1 6h12" stroke="currentColor" stroke-width="1.2"/></svg>
+      HTTP Detail
+    </div>
+  </nav>
+  <div class="svc-footer" id="svcFooter">
+    <div class="svc-row"><span class="svc-name">SSH</span><span class="svc-port">:2222</span><span class="svc-dot dot-green"></span></div>
+    <div class="svc-row"><span class="svc-name">FTP</span><span class="svc-port">:2121</span><span class="svc-dot dot-green"></span></div>
+    <div class="svc-row"><span class="svc-name">HTTP</span><span class="svc-port">:8080</span><span class="svc-dot dot-green"></span></div>
+    <div class="svc-row"><span class="svc-name">API</span><span class="svc-port">:7070</span><span class="svc-dot dot-blue"></span></div>
+  </div>
+</aside>
+
+<header class="topbar">
+  <span class="page-title" id="pageTitle">Overview</span>
+  <div class="chip chip-red"><span class="dot-pulse"></span>LIVE</div>
+  <div class="topbar-right">
+    <span class="chip chip-green" id="totalChip">— events</span>
+    <div style="display:flex;gap:5px;margin-left:4px">
+      <a href="/lab/ssh"  style="padding:4px 10px;border-radius:5px;border:1px solid var(--red-bdr);background:var(--red-bg);color:var(--red);text-decoration:none;font-family:var(--mono);font-size:10px;letter-spacing:.03em" title="SSH Attack Lab">⚡ SSH Lab</a>
+      <a href="/lab/ftp"  style="padding:4px 10px;border-radius:5px;border:1px solid var(--amb-bdr);background:var(--amb-bg);color:var(--amber);text-decoration:none;font-family:var(--mono);font-size:10px;letter-spacing:.03em" title="FTP Attack Lab">⚡ FTP Lab</a>
+      <a href="/lab/http" style="padding:4px 10px;border-radius:5px;border:1px solid var(--blue-bdr);background:var(--blue-bg);color:var(--blue);text-decoration:none;font-family:var(--mono);font-size:10px;letter-spacing:.03em" title="HTTP Attack Lab">⚡ HTTP Lab</a>
+    </div>
+    <span class="clock" id="clockEl">00:00:00 UTC</span>
+    <button class="btn" id="refreshBtn">↺ Refresh</button>
+  </div>
+</header>
+
+<main class="main"><div class="content" id="root"></div></main>
+
+<script>
+// ─── state ────────────────────────────────────────────────────────────────
+const S={
+  page:'overview',
+  stats:{total:0,unique_ips:0,by_service:{},top_ips:[],top_usernames:[],top_passwords:[],hourly:[]},
+  events:[],
+  blocked:[],
+};
+let tlChart=null, pieChart=null;
+const PAGE_TITLES={overview:'Overview',events:'Event Log',credentials:'Credential Analysis',
+  geo:'Geographic Intel',blocked:'Blocked IPs',http:'HTTP Probe Detail'};
+const FLAGS={'Russia':'🇷🇺','China':'🇨🇳','Netherlands':'🇳🇱','Germany':'🇩🇪','India':'🇮🇳',
+  'USA':'🇺🇸','France':'🇫🇷','Singapore':'🇸🇬','Brazil':'🇧🇷','Romania':'🇷🇴','Unknown':'🌐'};
+
+// ─── clock ────────────────────────────────────────────────────────────────
+setInterval(()=>{document.getElementById('clockEl').textContent=new Date().toUTCString().slice(17,25)+' UTC';},1000);
+
+// ─── nav ──────────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-item[data-page]').forEach(el=>{
+  el.addEventListener('click',()=>setPage(el.dataset.page));
+});
+document.getElementById('refreshBtn').addEventListener('click',refresh);
+
+function setPage(p){
+  S.page=p;
+  document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active',el.dataset.page===p));
+  document.getElementById('pageTitle').textContent=PAGE_TITLES[p]||p;
+  render();
+}
+
+// ─── fetch ────────────────────────────────────────────────────────────────
+async function refresh(){
+  document.getElementById('refreshBtn').textContent='…';
+  try{
+    const [stats,events,blocked]=await Promise.all([
+      fetch('/api/stats').then(r=>r.json()),
+      fetch('/api/events?limit=300').then(r=>r.json()),
+      fetch('/api/blocked').then(r=>r.json()),
+    ]);
+    S.stats=stats; S.events=events; S.blocked=blocked;
+    document.getElementById('totalChip').textContent=(stats.total||0).toLocaleString()+' events';
+    document.getElementById('badge-events').textContent=events.length;
+    document.getElementById('badge-blocked').textContent=blocked.length;
+    render();
+  }catch(e){
+    document.getElementById('totalChip').textContent='API error — run main.py';
+  }finally{
+    document.getElementById('refreshBtn').textContent='↺ Refresh';
+  }
+}
+
+// ─── render dispatcher ────────────────────────────────────────────────────
+function destroyCharts(){
+  if(tlChart){tlChart.destroy();tlChart=null;}
+  if(pieChart){pieChart.destroy();pieChart=null;}
+}
+function render(){
+  destroyCharts();
+  const root=document.getElementById('root');
+  const fns={overview:pageOverview,events:pageEvents,credentials:pageCredentials,
+              geo:pageGeo,blocked:pageBlocked,http:pageHttp};
+  root.innerHTML=(fns[S.page]||pageOverview)();
+  // post-render hooks
+  if(S.page==='overview'){buildTL();buildPie();buildFeed();buildGeoMini();}
+  if(S.page==='events')  buildEvtTable('all');
+  if(S.page==='http')    buildHttpDetail();
+}
+
+// ─── helpers ──────────────────────────────────────────────────────────────
+const fmt=n=>n>=1000?(n/1000).toFixed(1)+'k':String(n);
+const ts=t=>(t||'').slice(0,19).replace('T',' ');
+const badge=s=>`<span class="badge badge-${s}">${s}</span>`;
+function barList(items,key,fillCls,max=8){
+  if(!items||!items.length) return '<div class="empty">No data yet</div>';
+  const mx=items[0].cnt||1;
+  return '<div class="bar-list">'+items.slice(0,max).map(it=>`
+    <div class="bar-item">
+      <span class="bar-name" title="${it[key]||''}">${it[key]||'(empty)'}</span>
+      <span class="bar-cnt">${it.cnt}</span>
+      <div class="bar-track"><div class="bar-fill ${fillCls}" style="width:${Math.round(it.cnt/mx*100)}%"></div></div>
+    </div>`).join('')+'</div>';
+}
+function stat(lbl,val,sub,cls){
+  return `<div class="stat ${cls}"><div class="stat-lbl">${lbl}</div><div class="stat-num">${val}</div><div class="stat-sub">${sub}</div></div>`;
+}
+
+// ─── OVERVIEW ─────────────────────────────────────────────────────────────
+function pageOverview(){
+  const s=S.stats, bs=s.by_service||{};
+  return `
+<div class="stat-grid">
+  ${stat('Total Attempts',fmt(s.total||0),'all services combined','c-red')}
+  ${stat('Unique IPs',fmt(s.unique_ips||0),'distinct attackers','c-teal')}
+  ${stat('SSH',fmt(bs.ssh||0),'port 2222 brute-force','c-red')}
+  ${stat('FTP',fmt(bs.ftp||0),'port 2121 spray','c-amber')}
+  ${stat('HTTP',fmt(bs.http||0),'port 8080 probes','c-blue')}
+  ${stat('Blocked',fmt(S.blocked.length),'auto-threshold IPs','c-purple')}
+</div>
+<div class="row r64">
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Attack Timeline</span><span class="card-meta">last 24 h · by service</span></div>
+    <div class="card-body"><div class="chart-box" style="height:175px"><canvas id="tlChart"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Service Split</span></div>
+    <div class="card-body" style="display:flex;gap:14px;align-items:center">
+      <div class="chart-box" style="height:130px;width:130px;flex-shrink:0"><canvas id="pieChart"></canvas></div>
+      <div id="pieLegend" style="flex:1"></div>
+    </div>
+  </div>
+</div>
+<div class="row r3">
+  <div class="card"><div class="card-hdr"><span class="card-title">Top Attacker IPs</span></div>
+    <div class="card-body">${barList(s.top_ips,'src_ip','fill-teal')}</div></div>
+  <div class="card"><div class="card-hdr"><span class="card-title">Top Usernames</span></div>
+    <div class="card-body">${barList(s.top_usernames,'username','fill-red')}</div></div>
+  <div class="card"><div class="card-hdr"><span class="card-title">Top Passwords</span></div>
+    <div class="card-body">${barList(s.top_passwords,'password','fill-amber')}</div></div>
+</div>
+<div class="row r64">
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Live Feed</span><span class="card-meta" id="feedMeta">—</span></div>
+    <div class="card-body" style="padding:8px 10px"><div class="feed" id="liveFeed"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Origin Countries</span></div>
+    <div class="card-body"><div class="geo-list" id="geoMini"></div></div>
+  </div>
+</div>`;
+}
+
+function buildTL(){
+  const hourly=S.stats.hourly||[];
+  const hours=[...new Set(hourly.map(r=>r.hour))].sort().slice(-24);
+  const mk=svc=>hours.map(h=>{const r=hourly.find(x=>x.hour===h&&x.service===svc);return r?r.cnt:0;});
+  const ctx=document.getElementById('tlChart'); if(!ctx) return;
+  tlChart=new Chart(ctx,{type:'bar',
+    data:{labels:hours.map(h=>h.slice(11,16)),datasets:[
+      {label:'SSH', data:mk('ssh'), backgroundColor:'rgba(255,71,87,.7)',  stack:'s'},
+      {label:'FTP', data:mk('ftp'), backgroundColor:'rgba(255,182,39,.7)', stack:'s'},
+      {label:'HTTP',data:mk('http'),backgroundColor:'rgba(77,159,255,.7)', stack:'s'},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#4a5568',font:{size:9},maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{color:'rgba(255,255,255,0.03)'},border:{color:'rgba(255,255,255,0.05)'}},
+        y:{ticks:{color:'#4a5568',font:{size:9}},grid:{color:'rgba(255,255,255,0.03)'},border:{color:'rgba(255,255,255,0.05)'}}
+      }}});
+}
+
+function buildPie(){
+  const bs=S.stats.by_service||{};
+  const data=[bs.ssh||0,bs.ftp||0,bs.http||0];
+  const total=data.reduce((a,b)=>a+b,0)||1;
+  const ctx=document.getElementById('pieChart'); if(!ctx) return;
+  pieChart=new Chart(ctx,{type:'doughnut',
+    data:{labels:['SSH','FTP','HTTP'],datasets:[{data,
+      backgroundColor:['#ff4757','#ffb627','#4d9fff'],
+      borderColor:'#0b0e16',borderWidth:3,hoverOffset:3}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'70%',
+      plugins:{legend:{display:false}}}});
+  const leg=document.getElementById('pieLegend'); if(!leg) return;
+  leg.innerHTML=['SSH','FTP','HTTP'].map((l,i)=>`
+    <div style="display:flex;align-items:center;gap:7px;margin-bottom:7px">
+      <span style="width:8px;height:8px;border-radius:2px;background:${['#ff4757','#ffb627','#4d9fff'][i]};flex-shrink:0"></span>
+      <span style="font-size:11px;color:var(--t1)">${l}</span>
+      <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--t2)">${data[i]} · ${Math.round(data[i]/total*100)}%</span>
+    </div>`).join('');
+}
+
+function buildFeed(){
+  const feed=document.getElementById('liveFeed'); if(!feed) return;
+  const meta=document.getElementById('feedMeta');
+  if(meta) meta.textContent=S.events.length+' loaded';
+  feed.innerHTML=S.events.slice(0,35).map((e,i)=>{
+    const svc=e.service||'';
+    let msg= e.username
+      ? `<span class="${svc==='ssh'?'r':svc==='ftp'?'a':'d'}">[${svc}]</span> user=<b>${e.username}</b> pass=<span class="r">${(e.password||'').slice(0,16)}</span>`
+      : `<span class="d">[${svc}]</span> ${(e.payload||'').slice(0,44)}`;
+    return `<div class="feed-row${i<3?' new-ev':''}"><span class="ft">${(e.ts||'').slice(11,19)}</span><span class="fi">${e.src_ip||'—'}</span><span class="fm">${msg}</span></div>`;
+  }).join('');
+}
+
+function buildGeoMini(){
+  const el=document.getElementById('geoMini'); if(!el) return;
+  const c={}; S.events.forEach(e=>{const k=e.country||'Unknown';c[k]=(c[k]||0)+1;});
+  const s=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,7); const mx=s[0]?.[1]||1;
+  el.innerHTML=s.map(([cn,n])=>`
+    <div class="geo-item">
+      <span class="geo-flag">${FLAGS[cn]||'🌐'}</span>
+      <span class="geo-name">${cn}</span>
+      <div class="geo-bw"><div class="geo-bf" style="width:${Math.round(n/mx*100)}%"></div></div>
+      <span class="geo-n">${n}</span>
+    </div>`).join('')||'<div class="empty">No geo data yet</div>';
+}
+
+// ─── EVENTS ───────────────────────────────────────────────────────────────
+let evtSvc='all';
+function pageEvents(){
+  return `<div class="card">
+    <div class="tab-bar">
+      <button class="tab on" onclick="switchEvt('all',this)">All</button>
+      <button class="tab" onclick="switchEvt('ssh',this)">SSH</button>
+      <button class="tab" onclick="switchEvt('ftp',this)">FTP</button>
+      <button class="tab" onclick="switchEvt('http',this)">HTTP</button>
+    </div>
+    <div id="filterBanner"></div>
+    <div class="tbl-wrap"><table class="t">
+      <thead><tr><th>Timestamp</th><th>Svc</th><th>Source IP</th><th>Port</th><th>Username</th><th>Password</th><th>Payload</th><th>Country</th><th>ASN</th></tr></thead>
+      <tbody id="evtBody"></tbody>
+    </table></div>
+  </div>`;
+}
+function switchEvt(svc,btn){
+  evtSvc=svc;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById('filterBanner').innerHTML='';
+  buildEvtTable(svc);
+}
+function buildEvtTable(svc){
+  const body=document.getElementById('evtBody'); if(!body) return;
+  const rows=(svc==='all'?S.events:S.events.filter(e=>e.service===svc)).slice(0,120);
+  if(!rows.length){body.innerHTML='<tr><td colspan="9" class="empty">No events</td></tr>';return;}
+  body.innerHTML=rows.map(e=>`<tr>
+    <td class="dim">${ts(e.ts)}</td><td>${badge(e.service||'')}</td>
+    <td><button class="ip-btn" onclick="filterByIp('${e.src_ip}')">${e.src_ip||'—'}</button></td>
+    <td class="dim">${e.src_port||'—'}</td>
+    <td class="user-cell">${e.username||'—'}</td>
+    <td class="pass-cell">${e.password?(e.password.slice(0,18)+(e.password.length>18?'…':'')):'—'}</td>
+    <td class="dim">${(e.payload||'').slice(0,30)}</td>
+    <td>${e.country||'—'}</td>
+    <td class="dim" style="max-width:130px;overflow:hidden;text-overflow:ellipsis">${e.asn||'—'}</td>
+  </tr>`).join('');
+}
+function filterByIp(ip){
+  const rows=S.events.filter(e=>e.src_ip===ip);
+  const banner=document.getElementById('filterBanner');
+  if(banner) banner.innerHTML=`<div class="filter-banner">Showing ${rows.length} events for ${ip}
+    <button class="btn" style="font-size:10px;padding:3px 8px" onclick="buildEvtTable('all');this.parentElement.innerHTML=''">Clear</button></div>`;
+  const body=document.getElementById('evtBody'); if(!body) return;
+  body.innerHTML=rows.map(e=>`<tr style="background:rgba(0,210,200,0.04)">
+    <td class="dim">${ts(e.ts)}</td><td>${badge(e.service||'')}</td>
+    <td style="color:var(--teal)">${e.src_ip}</td>
+    <td class="dim">${e.src_port||'—'}</td>
+    <td class="user-cell">${e.username||'—'}</td>
+    <td class="pass-cell">${e.password?(e.password.slice(0,18)):'—'}</td>
+    <td class="dim">${(e.payload||'').slice(0,30)}</td>
+    <td>${e.country||'—'}</td>
+    <td class="dim">${e.asn||'—'}</td>
+  </tr>`).join('');
+}
+
+// ─── CREDENTIALS ──────────────────────────────────────────────────────────
+function pageCredentials(){
+  const creds=S.events.filter(e=>e.username&&e.password);
+  const passes=S.events.filter(e=>e.password).map(e=>e.password);
+  // pattern analysis
+  const cats={numeric:0,alpha:0,alphanumeric:0,'special chars':0,empty:0};
+  const lens={};
+  passes.forEach(p=>{
+    if(!p){cats.empty++;return;}
+    lens[p.length]=(lens[p.length]||0)+1;
+    if(/^\d+$/.test(p)) cats.numeric++;
+    else if(/^[a-zA-Z]+$/.test(p)) cats.alpha++;
+    else if(/^[a-zA-Z0-9]+$/.test(p)) cats.alphanumeric++;
+    else cats['special chars']++;
+  });
+  const total=passes.length||1;
+  const lenSorted=Object.entries(lens).sort((a,b)=>Number(a[0])-Number(b[0])).slice(0,10);
+  const mx=Math.max(...Object.values(lens),1);
+
+  return `
+<div class="row r3">
+  <div class="card"><div class="card-hdr"><span class="card-title">Top Usernames</span><span class="card-meta">all services</span></div>
+    <div class="card-body">${barList(S.stats.top_usernames,'username','fill-red',12)}</div></div>
+  <div class="card"><div class="card-hdr"><span class="card-title">Top Passwords</span></div>
+    <div class="card-body">${barList(S.stats.top_passwords,'password','fill-amber',12)}</div></div>
+  <div class="card"><div class="card-hdr"><span class="card-title">Password Pattern Analysis</span></div>
+    <div class="card-body">
+      <div style="font-family:var(--mono);font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--t2);margin-bottom:8px">By character type</div>
+      <div class="bar-list">
+        ${Object.entries(cats).map(([k,v])=>`
+          <div class="bar-item">
+            <span class="bar-name">${k}</span>
+            <span class="bar-cnt">${v} (${Math.round(v/total*100)}%)</span>
+            <div class="bar-track"><div class="bar-fill fill-purple" style="width:${Math.round(v/total*100)}%"></div></div>
+          </div>`).join('')}
+      </div>
+      <div style="font-family:var(--mono);font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--t2);margin:14px 0 8px">By length</div>
+      <div class="bar-list">
+        ${lenSorted.map(([l,v])=>`
+          <div class="bar-item">
+            <span class="bar-name">len ${l}</span>
+            <span class="bar-cnt">${v}</span>
+            <div class="bar-track"><div class="bar-fill fill-teal" style="width:${Math.round(v/mx*100)}%"></div></div>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-hdr"><span class="card-title">Captured Credential Pairs</span><span class="card-meta">${creds.length} pairs</span></div>
+  <div class="tbl-wrap"><table class="t">
+    <thead><tr><th>Timestamp</th><th>Service</th><th>IP</th><th>Username</th><th>Password</th><th>Country</th></tr></thead>
+    <tbody>${creds.slice(0,80).map(e=>`<tr>
+      <td class="dim">${ts(e.ts)}</td><td>${badge(e.service)}</td>
+      <td><button class="ip-btn" onclick="setPage('events')">${e.src_ip}</button></td>
+      <td class="user-cell">${e.username}</td>
+      <td class="pass-cell">${e.password.slice(0,22)}</td>
+      <td>${e.country||'—'}</td>
+    </tr>`).join('')||'<tr><td colspan="6" class="empty">No credential attempts captured yet</td></tr>'}
+    </tbody>
+  </table></div>
+</div>`;
+}
+
+// ─── GEO ──────────────────────────────────────────────────────────────────
+function pageGeo(){
+  const c={}; S.events.forEach(e=>{const k=e.country||'Unknown';c[k]=(c[k]||0)+1;});
+  const sorted=Object.entries(c).sort((a,b)=>b[1]-a[1]);
+  const asnMap={}; S.events.forEach(e=>{if(e.asn){asnMap[e.asn]=(asnMap[e.asn]||0)+1;}});
+  const asnList=Object.entries(asnMap).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([asn,cnt])=>({asn,cnt}));
+  const total=S.events.length||1;
+  const mx=sorted[0]?.[1]||1;
+
+  // IP matrix
+  const m={}; S.events.forEach(e=>{
+    if(!m[e.src_ip]) m[e.src_ip]={ip:e.src_ip,country:e.country||'—',asn:e.asn||'—',ssh:0,ftp:0,http:0};
+    if(e.service) m[e.src_ip][e.service]++;
+  });
+  const matrix=Object.values(m).sort((a,b)=>(b.ssh+b.ftp+b.http)-(a.ssh+a.ftp+a.http)).slice(0,20);
+
+  return `
+<div class="row r64">
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Attacks by Country</span><span class="card-meta">${sorted.length} countries seen</span></div>
+    <div class="card-body">
+      <div class="geo-list">
+        ${sorted.map(([cn,n])=>`
+          <div class="geo-item">
+            <span class="geo-flag">${FLAGS[cn]||'🌐'}</span>
+            <span class="geo-name">${cn}</span>
+            <div class="geo-bw"><div class="geo-bf" style="width:${Math.round(n/mx*100)}%"></div></div>
+            <span class="geo-n">${n}</span>
+            <span style="font-family:var(--mono);font-size:9px;color:var(--t3);min-width:32px;text-align:right">${Math.round(n/total*100)}%</span>
+          </div>`).join('')||'<div class="empty">No country data — populated in real deployment</div>'}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Top ASNs / Hosting Providers</span></div>
+    <div class="card-body">${asnList.length?barList(asnList,'asn','fill-purple'):'<div class="empty">No ASN data yet</div>'}</div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-hdr"><span class="card-title">IP Intelligence Matrix</span><span class="card-meta">attempts per service</span></div>
+  <div class="tbl-wrap"><table class="t">
+    <thead><tr><th>IP</th><th>Country</th><th>ASN</th><th style="color:var(--red)">SSH</th><th style="color:var(--amber)">FTP</th><th style="color:var(--blue)">HTTP</th><th>Total</th></tr></thead>
+    <tbody>${matrix.map(r=>`<tr>
+      <td><button class="ip-btn" onclick="filterByIp('${r.ip}');setPage('events')">${r.ip}</button></td>
+      <td>${FLAGS[r.country]||'🌐'} ${r.country}</td>
+      <td class="dim" style="max-width:150px;overflow:hidden;text-overflow:ellipsis">${r.asn}</td>
+      <td style="color:var(--red)">${r.ssh||0}</td>
+      <td style="color:var(--amber)">${r.ftp||0}</td>
+      <td style="color:var(--blue)">${r.http||0}</td>
+      <td style="color:var(--t0);font-weight:600">${(r.ssh||0)+(r.ftp||0)+(r.http||0)}</td>
+    </tr>`).join('')||'<tr><td colspan="7" class="empty">No data</td></tr>'}
+    </tbody>
+  </table></div>
+</div>`;
+}
+
+// ─── BLOCKED ──────────────────────────────────────────────────────────────
+function pageBlocked(){
+  return `
+<div class="row r64">
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Auto-Blocked IPs</span><span class="card-meta">${S.blocked.length} total</span></div>
+    <div class="tbl-wrap"><table class="t">
+      <thead><tr><th>IP Address</th><th>Reason</th><th>Blocked At</th></tr></thead>
+      <tbody>${S.blocked.length?S.blocked.map(b=>`<tr>
+        <td style="color:var(--red);font-family:var(--mono)">${b.ip}</td>
+        <td><span class="chip chip-red" style="font-size:9px">${b.reason||'threshold'}</span></td>
+        <td class="dim">${ts(b.blocked_at)}</td>
+      </tr>`).join(''):'<tr><td colspan="3" class="empty">No IPs blocked yet — thresholds not yet reached</td></tr>'}
+      </tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    <div class="card-hdr"><span class="card-title">Auto-Block Thresholds</span></div>
+    <div class="card-body">
+      ${[['SSH','20 attempts','fill-red','badge-ssh'],['FTP','15 attempts','fill-amber','badge-ftp'],['HTTP','30 attempts','fill-blue','badge-http']].map(([svc,thr,fc,bc])=>`
+        <div style="padding:10px;background:var(--bg2);border-radius:var(--r);margin-bottom:8px;border:1px solid var(--b0)">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
+            <span style="font-weight:500;font-size:12px">${svc}</span>
+            <span class="badge ${bc}">${thr}</span>
+          </div>
+          <div class="bar-track" style="height:4px"><div class="bar-fill ${fc}" style="width:100%"></div></div>
+        </div>`).join('')}
+      <div style="font-size:11px;color:var(--t2);line-height:1.6;margin-top:12px">
+        Blocked IPs are rejected on next connection. Each service tracks per-IP counts independently in SQLite.
+        Use <code style="font-family:var(--mono);font-size:10px;color:var(--teal)">POST /api/block</code> to manually block any IP.
+      </div>
+    </div>
+  </div>
+</div>`;
+}
+
+// ─── HTTP DETAIL ──────────────────────────────────────────────────────────
+function pageHttp(){
+  const httpEvts=S.events.filter(e=>e.service==='http');
+  return `
+<div class="row r3">
+  <div class="card"><div class="card-hdr"><span class="card-title">Targeted Paths</span><span class="card-meta">GET+POST</span></div>
+    <div class="card-body" id="httpPaths"><div class="empty">Loading…</div></div></div>
+  <div class="card"><div class="card-hdr"><span class="card-title">User-Agents</span></div>
+    <div class="card-body" id="httpUAs"><div class="empty">Loading…</div></div></div>
+  <div class="card"><div class="card-hdr"><span class="card-title">Request Methods</span></div>
+    <div class="card-body" id="httpMethods"><div class="empty">Loading…</div></div></div>
+</div>
+<div class="card">
+  <div class="card-hdr"><span class="card-title">HTTP Event Detail</span><span class="card-meta">${httpEvts.length} probes total</span></div>
+  <div class="tbl-wrap"><table class="t">
+    <thead><tr><th>Time</th><th>IP</th><th>Method</th><th>Path</th><th>Username</th><th>Password</th><th>User-Agent</th></tr></thead>
+    <tbody id="httpBody"></tbody>
+  </table></div>
+</div>`;
+}
+
+function buildHttpDetail(){
+  const parsed=S.events.filter(e=>e.service==='http').map(e=>{
+    let ex={}; try{ex=JSON.parse(e.extra||'{}')}catch(err){}
+    return{...e,...ex};
+  });
+
+  const paths={}; parsed.forEach(e=>{if(e.path) paths[e.path]=(paths[e.path]||0)+1;});
+  const pathList=Object.entries(paths).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([path,cnt])=>({path,cnt}));
+  const pEl=document.getElementById('httpPaths');
+  if(pEl) pEl.innerHTML=barList(pathList,'path','fill-blue',10);
+
+  const uas={}; parsed.forEach(e=>{if(e.user_agent) uas[e.user_agent]=(uas[e.user_agent]||0)+1;});
+  const uaList=Object.entries(uas).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([ua,cnt])=>({ua,cnt}));
+  const uEl=document.getElementById('httpUAs');
+  if(uEl) uEl.innerHTML=barList(uaList,'ua','fill-teal',8);
+
+  const methods={}; parsed.forEach(e=>{if(e.method) methods[e.method]=(methods[e.method]||0)+1;});
+  const mList=Object.entries(methods).sort((a,b)=>b[1]-a[1]).map(([method,cnt])=>({method,cnt}));
+  const mEl=document.getElementById('httpMethods');
+  if(mEl) mEl.innerHTML=barList(mList,'method','fill-red',5);
+
+  const body=document.getElementById('httpBody'); if(!body) return;
+  body.innerHTML=parsed.slice(0,80).map(e=>`<tr>
+    <td class="dim">${ts(e.ts)}</td>
+    <td><button class="ip-btn">${e.src_ip||'—'}</button></td>
+    <td><span class="badge ${e.method==='POST'?'badge-ssh':'badge-http'}">${e.method||'?'}</span></td>
+    <td style="color:var(--blue);max-width:150px;overflow:hidden;text-overflow:ellipsis" title="${e.path||''}">${(e.path||e.payload||'').slice(0,28)}</td>
+    <td class="user-cell">${e.username||'—'}</td>
+    <td class="pass-cell">${e.password?e.password.slice(0,16):'—'}</td>
+    <td class="dim" style="max-width:170px;overflow:hidden;text-overflow:ellipsis" title="${e.user_agent||''}">${(e.user_agent||'—').slice(0,26)}</td>
+  </tr>`).join('')||'<tr><td colspan="7" class="empty">No HTTP events yet</td></tr>';
+}
+
+// ─── boot ────────────────────────────────────────────────────────────────
+render();         // render empty state immediately
+refresh();        // fetch data
+setInterval(refresh, 5000);  // auto-refresh
+</script>
+</body>
+</html>

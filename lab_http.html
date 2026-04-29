@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HTTP Attacker Lab — HoneyGrid</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060810;--bg1:#0b0e16;--bg2:#10141f;--bg3:#161c2a;
+  --b0:rgba(255,255,255,0.06);--b1:rgba(255,255,255,0.1);--b2:rgba(255,255,255,0.14);
+  --t0:#e8edf5;--t1:#8892a4;--t2:#4a5568;
+  --red:#ff4757;--red-bg:rgba(255,71,87,0.1);--red-bdr:rgba(255,71,87,0.25);
+  --green:#2ecc71;--grn-bg:rgba(46,204,113,0.09);--grn-bdr:rgba(46,204,113,0.22);
+  --amber:#ffb627;--amb-bg:rgba(255,182,39,0.1);--amb-bdr:rgba(255,182,39,0.22);
+  --blue:#4d9fff;--blue-bg:rgba(77,159,255,0.1);--blue-bdr:rgba(77,159,255,0.22);
+  --teal:#00d2c8;--purple:#b06eff;
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+}
+body{font-family:var(--sans);background:var(--bg);color:var(--t0);min-height:100vh;font-size:13px}
+.topbar{height:46px;background:var(--bg1);border-bottom:1px solid var(--b0);
+  display:flex;align-items:center;padding:0 20px;gap:12px;position:sticky;top:0;z-index:10}
+.back{color:var(--t1);text-decoration:none;font-size:12px}
+.back:hover{color:var(--t0)}
+.service-badge{padding:3px 10px;border-radius:100px;font-family:var(--mono);font-size:10px;
+  background:var(--blue-bg);border:1px solid var(--blue-bdr);color:var(--blue)}
+.page-title{font-weight:600;font-size:14px}
+.nav-links{margin-left:auto;display:flex;gap:8px}
+.nav-link{padding:4px 10px;border-radius:5px;border:1px solid var(--b0);color:var(--t1);
+  text-decoration:none;font-size:11px;transition:all .14s}
+.nav-link:hover{background:var(--bg2);color:var(--t0)}
+.nav-link.active{background:var(--blue-bg);border-color:var(--blue-bdr);color:var(--blue)}
+
+.layout{display:grid;grid-template-columns:400px 1fr;height:calc(100vh - 46px)}
+.sidebar{background:var(--bg1);border-right:1px solid var(--b0);overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:0}
+.main{overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+
+h3{font-size:12px;font-weight:600;color:var(--t0);margin-bottom:12px}
+.label{display:block;font-size:10px;font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--t2);margin-bottom:5px}
+input,select,textarea{width:100%;padding:8px 10px;background:var(--bg2);border:1px solid var(--b1);
+  border-radius:5px;color:var(--t0);font-family:var(--mono);font-size:12px;outline:none;transition:border .14s}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+select option{background:var(--bg2)}
+.field{margin-bottom:12px}
+.row2f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.btn{width:100%;padding:9px;border-radius:6px;border:none;cursor:pointer;
+  font-family:var(--sans);font-size:13px;font-weight:500;transition:all .14s}
+.btn-attack{background:var(--blue);color:#fff}
+.btn-attack:hover{background:#6aadff}
+.btn-attack:disabled{background:rgba(77,159,255,0.35);cursor:not-allowed}
+.btn-sm{padding:6px 12px;width:auto;font-size:11px;border-radius:5px;border:1px solid var(--b1);
+  background:var(--bg2);color:var(--t1);cursor:pointer}
+.btn-sm:hover{background:var(--bg3);color:var(--t0)}
+.btn-clear{background:var(--bg2);border:1px solid var(--b1);color:var(--t1);margin-top:6px}
+.btn-clear:hover{background:var(--bg3);color:var(--t0)}
+.divider{height:1px;background:var(--b0);margin:16px 0}
+
+.mode-tabs{display:flex;gap:4px;margin-bottom:14px}
+.mode-tab{flex:1;padding:6px;border:1px solid var(--b1);border-radius:5px;background:transparent;
+  color:var(--t1);cursor:pointer;font-size:11px;font-family:var(--sans);transition:all .12s;text-align:center}
+.mode-tab.on{background:var(--blue-bg);border-color:var(--blue-bdr);color:var(--blue)}
+
+.wordlist-area{height:90px;resize:vertical;font-size:11px;line-height:1.6}
+.count-badge{font-family:var(--mono);font-size:10px;color:var(--t2);margin-top:3px}
+.progress-wrap{background:var(--bg2);border-radius:3px;height:5px;overflow:hidden;margin-top:8px}
+.progress-bar{height:100%;background:var(--blue);border-radius:3px;transition:width .2s;width:0}
+
+/* Panel grid */
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1}
+.panel{background:var(--bg1);border:1px solid var(--b0);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.panel-hdr{padding:8px 14px;border-bottom:1px solid var(--b0);display:flex;align-items:center;gap:8px}
+.panel-title{font-family:var(--mono);font-size:10px;color:var(--t1);letter-spacing:.04em;text-transform:uppercase}
+.panel-meta{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--t2)}
+.panel-body{flex:1;overflow-y:auto;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.7;max-height:340px}
+.panel-body::-webkit-scrollbar{width:3px}
+.panel-body::-webkit-scrollbar-thumb{background:var(--bg3)}
+
+/* log colors */
+.log-send{color:var(--amber)}
+.log-recv{color:var(--green)}
+.log-info{color:var(--t2)}
+.log-err{color:var(--red)}
+.log-fail{color:#ff6370}
+.log-ok{color:var(--teal)}
+.log-path{color:var(--blue)}
+.prompt{color:var(--blue)}
+
+/* response preview */
+.resp-preview{background:var(--bg2);border:1px solid var(--b1);border-radius:5px;padding:10px;
+  font-family:var(--mono);font-size:10px;max-height:200px;overflow-y:auto;white-space:pre-wrap;
+  color:var(--t1);margin-top:8px;line-height:1.5}
+.resp-status{font-family:var(--mono);font-size:11px;margin-bottom:6px}
+.status-200{color:var(--green)}
+.status-302{color:var(--amber)}
+.status-4xx{color:var(--red)}
+
+/* stats */
+.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.stat-mini{background:var(--bg1);border:1px solid var(--b0);border-radius:6px;padding:10px 12px;text-align:center}
+.stat-mini-val{font-family:var(--mono);font-size:16px;font-weight:600;color:var(--t0)}
+.stat-mini-lbl{font-size:10px;color:var(--t2);margin-top:2px}
+
+/* scan results table */
+.scan-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10px}
+.scan-table th{padding:5px 8px;text-align:left;color:var(--t2);border-bottom:1px solid var(--b0);font-weight:400}
+.scan-table td{padding:5px 8px;border-bottom:1px solid var(--b0);color:var(--t1)}
+.scan-table tr:last-child td{border-bottom:none}
+.scan-table tr:hover td{background:var(--bg2)}
+.s200{color:var(--green)}.s302{color:var(--amber)}.s4xx{color:var(--t2)}
+
+.section{background:var(--bg1);border:1px solid var(--b0);border-radius:8px;padding:14px}
+
+/* method toggle */
+.method-toggle{display:flex;gap:0;border:1px solid var(--b1);border-radius:5px;overflow:hidden;margin-bottom:12px}
+.method-btn{flex:1;padding:6px;background:transparent;border:none;color:var(--t1);cursor:pointer;
+  font-family:var(--mono);font-size:11px;transition:all .12s;border-right:1px solid var(--b1)}
+.method-btn:last-child{border-right:none}
+.method-btn.on{background:var(--blue-bg);color:var(--blue)}
+.method-btn:hover:not(.on){background:var(--bg2);color:var(--t0)}
+
+/* header editor */
+.header-row{display:flex;gap:6px;margin-bottom:5px}
+.header-row input{padding:5px 8px;font-size:11px}
+.add-hdr-btn{padding:5px 10px;background:var(--bg2);border:1px solid var(--b1);
+  color:var(--t1);border-radius:4px;cursor:pointer;font-family:var(--mono);font-size:10px}
+.add-hdr-btn:hover{background:var(--bg3);color:var(--t0)}
+.rm-btn{padding:5px 8px;background:transparent;border:1px solid var(--b1);color:var(--t2);
+  border-radius:4px;cursor:pointer;font-family:var(--mono);font-size:10px}
+.rm-btn:hover{background:var(--red-bg);border-color:var(--red-bdr);color:var(--red)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="back" href="/">← Dashboard</a>
+  <span class="service-badge">HTTP :8080</span>
+  <span class="page-title">HTTP Attacker Lab</span>
+  <div class="nav-links">
+    <a class="nav-link" href="/lab/ssh">SSH</a>
+    <a class="nav-link" href="/lab/ftp">FTP</a>
+    <a class="nav-link active" href="/lab/http">HTTP</a>
+  </div>
+</div>
+
+<div class="layout">
+<div class="sidebar">
+  <h3>Attack Configuration</h3>
+
+  <div class="mode-tabs">
+    <button class="mode-tab on" onclick="setMode('login',this)">Login Brute</button>
+    <button class="mode-tab" onclick="setMode('scan',this)">Path Scan</button>
+    <button class="mode-tab" onclick="setMode('raw',this)">Raw Request</button>
+  </div>
+
+  <!-- LOGIN BRUTE -->
+  <div id="mode-login">
+    <div class="field">
+      <label class="label">Target Path</label>
+      <select id="lb-path">
+        <option value="/wp-login.php">WordPress /wp-login.php</option>
+        <option value="/admin">Generic /admin</option>
+        <option value="/phpmyadmin">phpMyAdmin /phpmyadmin</option>
+        <option value="/login">/login</option>
+        <option value="/manager">Tomcat /manager</option>
+        <option value="/jenkins">Jenkins /jenkins</option>
+        <option value="/console">WebLogic /console</option>
+      </select>
+    </div>
+    <div class="row2f">
+      <div>
+        <label class="label">Usernames</label>
+        <textarea id="lb-users" class="wordlist-area">admin
+administrator
+root
+wp-admin
+user
+webmaster</textarea>
+        <div class="count-badge" id="lb-u-count">6 usernames</div>
+      </div>
+      <div>
+        <label class="label">Passwords</label>
+        <textarea id="lb-passes" class="wordlist-area">admin
+password
+123456
+admin123
+letmein
+qwerty
+P@ssw0rd
+welcome</textarea>
+        <div class="count-badge" id="lb-p-count">8 passwords</div>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Attack Mode</label>
+      <select id="lb-mode">
+        <option value="combo">All combinations (user × pass)</option>
+        <option value="paired">Paired (user[i]:pass[i])</option>
+        <option value="spray">Password spray (all users, 1 pass)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="label">Delay (ms)</label>
+      <input id="lb-delay" type="number" value="200" min="0">
+    </div>
+  </div>
+
+  <!-- PATH SCAN -->
+  <div id="mode-scan" style="display:none">
+    <div class="field">
+      <label class="label">Paths to scan (one per line)</label>
+      <textarea id="sc-paths" style="height:160px;font-size:10px">/wp-login.php
+/wp-admin
+/admin
+/phpmyadmin
+/login
+/manager
+/console
+/jenkins
+/.env
+/.git/config
+/config.php
+/wp-config.php.bak
+/backup.zip
+/db.sql
+/api/v1/users
+/actuator
+/solr/admin
+/setup.cgi
+/cgi-bin/login.cgi
+/admin/login
+/robots.txt
+/server-status</textarea>
+      <div class="count-badge" id="sc-count">22 paths</div>
+    </div>
+    <div class="field">
+      <label class="label">User-Agent</label>
+      <select id="sc-ua">
+        <option value="Mozilla/5.0 (compatible; Googlebot/2.1)">Googlebot (disguise)</option>
+        <option value="sqlmap/1.7.8#stable">sqlmap</option>
+        <option value="Nikto/2.1.6">Nikto scanner</option>
+        <option value="WPScan v3.8.24">WPScan</option>
+        <option value="Nuclei - Open-source project (github.com/projectdiscovery/nuclei)">Nuclei</option>
+        <option value="python-requests/2.31.0">python-requests</option>
+        <option value="curl/8.1.2">curl</option>
+        <option value="Go-http-client/1.1">Go HTTP client</option>
+        <option value="custom">Custom…</option>
+      </select>
+    </div>
+    <div class="field" id="sc-ua-custom" style="display:none">
+      <input id="sc-ua-text" placeholder="Custom User-Agent">
+    </div>
+    <div class="field">
+      <label class="label">Delay (ms)</label>
+      <input id="sc-delay" type="number" value="100" min="0">
+    </div>
+  </div>
+
+  <!-- RAW REQUEST -->
+  <div id="mode-raw" style="display:none">
+    <div class="field">
+      <label class="label">Method</label>
+      <div class="method-toggle">
+        <button class="method-btn on" onclick="setMethod('GET',this)">GET</button>
+        <button class="method-btn" onclick="setMethod('POST',this)">POST</button>
+        <button class="method-btn" onclick="setMethod('HEAD',this)">HEAD</button>
+        <button class="method-btn" onclick="setMethod('OPTIONS',this)">OPTIONS</button>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Path</label>
+      <input id="raw-path" value="/wp-login.php">
+    </div>
+    <div class="field" id="raw-cred-section">
+      <label class="label">Credentials (for POST)</label>
+      <div class="row2f" style="margin-bottom:0">
+        <input id="raw-user" placeholder="Username" value="admin">
+        <input id="raw-pass" placeholder="Password" value="secret">
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Custom Headers</label>
+      <div id="header-rows"></div>
+      <button class="add-hdr-btn" onclick="addHeader()">+ Add Header</button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+  <button class="btn btn-attack" id="attackBtn" onclick="startAttack()">⚡ Launch Attack</button>
+  <button class="btn btn-clear" onclick="clearAll()">Clear</button>
+  <div id="progress-section" style="display:none;margin-top:14px">
+    <div style="display:flex;justify-content:space-between;font-size:10px;font-family:var(--mono);color:var(--t2);margin-bottom:4px">
+      <span id="prog-label">Scanning...</span><span id="prog-pct">0%</span>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="prog-bar"></div></div>
+    <button class="btn btn-clear" style="margin-top:8px" onclick="stopFlag=true">■ Stop</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="stats-row">
+    <div class="stat-mini"><div class="stat-mini-val" id="st-sent">0</div><div class="stat-mini-lbl">Requests</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-200" style="color:var(--green)">0</div><div class="stat-mini-lbl">200 OK</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-302" style="color:var(--amber)">0</div><div class="stat-mini-lbl">302 Redirect</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-4xx" style="color:var(--red)">0</div><div class="stat-mini-lbl">4xx Error</div></div>
+    <div class="stat-mini"><div class="stat-mini-val" id="st-rate" style="color:var(--teal)">0/s</div><div class="stat-mini-lbl">Req/s</div></div>
+  </div>
+
+  <div class="panels">
+    <!-- Request log -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Request Log</span>
+        <span class="panel-meta" id="req-meta">—</span>
+      </div>
+      <div class="panel-body" id="reqLog">
+        <div class="log-info">HoneyGrid HTTP Lab — ready</div>
+        <div class="log-info">Target: <span style="color:var(--teal)">127.0.0.1:8080</span></div>
+        <div class="log-info">All requests are logged to the dashboard.</div>
+      </div>
+    </div>
+
+    <!-- Response preview -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Last Response</span>
+        <span class="panel-meta" id="resp-status-chip">—</span>
+      </div>
+      <div class="panel-body" id="respPanel">
+        <div class="log-info">Response body will appear here after first request.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scan results table (shown during path scan) -->
+  <div id="scanResultsCard" style="display:none">
+    <div class="panel">
+      <div class="panel-hdr"><span class="panel-title">Scan Results</span><span class="panel-meta" id="scan-summary">—</span></div>
+      <div class="panel-body" style="padding:0">
+        <table class="scan-table">
+          <thead><tr><th>Path</th><th>Status</th><th>Response</th><th>Notes</th></tr></thead>
+          <tbody id="scanBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h3 style="margin-bottom:8px">How HTTP Login Attacks Work</h3>
+    <div style="font-size:12px;color:var(--t1);line-height:1.7">
+      The honeypot serves realistic login pages for WordPress, phpMyAdmin, Tomcat, Jenkins, WebLogic and more.
+      <strong style="color:var(--t0)">Path scanning</strong> discovers exposed admin panels (matching what Nikto, DirBuster, gobuster do).
+      <strong style="color:var(--t0)">Login brute-force</strong> POSTs credential pairs, capturing every attempt in the dashboard.
+      <strong style="color:var(--t0)">User-Agent spoofing</strong> demonstrates how attackers disguise their tool signatures.
+      The honeypot records the full request including path, method, credentials, and User-Agent.
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+let mode='login', httpMethod='POST', running=false, stopFlag=false;
+let sent=0, ok200=0, red302=0, err4xx=0, startTime=null;
+let customHeaders=[];
+
+function setMode(m,btn){
+  mode=m;
+  document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('on'));
+  btn.classList.add('on');
+  ['login','scan','raw'].forEach(x=>
+    document.getElementById('mode-'+x).style.display=x===m?'':'none');
+  document.getElementById('scanResultsCard').style.display=m==='scan'?'':'none';
+}
+
+function setMethod(m,btn){
+  httpMethod=m;
+  document.querySelectorAll('.method-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById('raw-cred-section').style.display=m==='POST'?'':'none';
+}
+
+document.getElementById('sc-ua').addEventListener('change',e=>{
+  document.getElementById('sc-ua-custom').style.display=e.target.value==='custom'?'':'none';
+});
+
+function addHeader(){
+  const id=Date.now();
+  customHeaders.push(id);
+  const row=document.createElement('div');
+  row.className='header-row'; row.id='hrow-'+id;
+  row.innerHTML=`<input placeholder="Header-Name" id="hk-${id}">
+    <input placeholder="value" id="hv-${id}">
+    <button class="rm-btn" onclick="removeHeader(${id})">✕</button>`;
+  document.getElementById('header-rows').appendChild(row);
+}
+function removeHeader(id){
+  document.getElementById('hrow-'+id)?.remove();
+  customHeaders=customHeaders.filter(x=>x!==id);
+}
+function getCustomHeaders(){
+  const h={};
+  customHeaders.forEach(id=>{
+    const k=document.getElementById('hk-'+id)?.value?.trim();
+    const v=document.getElementById('hv-'+id)?.value?.trim();
+    if(k&&v) h[k]=v;
+  });
+  return h;
+}
+
+function logReq(cls,msg){
+  const t=document.getElementById('reqLog');
+  const d=document.createElement('div'); d.className=cls; d.innerHTML=msg;
+  t.appendChild(d); t.scrollTop=t.scrollHeight;
+}
+
+function clearAll(){
+  document.getElementById('reqLog').innerHTML='<div class="log-info">Cleared.</div>';
+  document.getElementById('respPanel').innerHTML='<div class="log-info">—</div>';
+  document.getElementById('scanBody').innerHTML='';
+  sent=ok200=red302=err4xx=0; updateStats();
+}
+
+function updateStats(){
+  document.getElementById('st-sent').textContent=sent;
+  document.getElementById('st-200').textContent=ok200;
+  document.getElementById('st-302').textContent=red302;
+  document.getElementById('st-4xx').textContent=err4xx;
+  if(startTime){
+    const sec=(Date.now()-startTime)/1000||0.001;
+    document.getElementById('st-rate').textContent=(sent/sec).toFixed(1)+'/s';
+  }
+}
+
+function showResponse(res){
+  const panel=document.getElementById('respPanel');
+  const chip=document.getElementById('resp-status-chip');
+  if(res.error){
+    panel.innerHTML=`<div class="log-err">${res.error}</div>`;
+    chip.textContent='ERROR'; chip.style.color='var(--red)'; return;
+  }
+  const status=res.result||'—';
+  const code=parseInt(status.split(' ')[1])||0;
+  const cls=code===200?'status-200':code>=300&&code<400?'status-302':'status-4xx';
+  chip.innerHTML=`<span class="${cls}">${status}</span>`;
+
+  // Show body preview — sanitize HTML to avoid XSS in preview
+  const raw=(res.body_preview||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  panel.innerHTML=`<div class="resp-preview">${raw||'(no body)'}</div>`;
+}
+
+async function doRequest(method,path,user,pass,extraHeaders={}){
+  const res=await fetch('/proxy/http',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({method,path,username:user,password:pass,headers:extraHeaders})
+  }).then(r=>r.json()).catch(e=>({error:e.message,log:[]}));
+  return res;
+}
+
+async function startAttack(){
+  if(running) return;
+  running=true; stopFlag=false;
+  if(!startTime) startTime=Date.now();
+  document.getElementById('attackBtn').disabled=true;
+
+  if(mode==='login') await runLoginBrute();
+  else if(mode==='scan') await runPathScan();
+  else if(mode==='raw') await runRaw();
+
+  running=false;
+  document.getElementById('attackBtn').disabled=false;
+  document.getElementById('progress-section').style.display='none';
+  updateStats();
+}
+
+async function runLoginBrute(){
+  const path=document.getElementById('lb-path').value;
+  const users=document.getElementById('lb-users').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const passes=document.getElementById('lb-passes').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const attackMode=document.getElementById('lb-mode').value;
+  const delay=parseInt(document.getElementById('lb-delay').value)||200;
+
+  let pairs=[];
+  if(attackMode==='combo')   pairs=users.flatMap(u=>passes.map(p=>[u,p]));
+  else if(attackMode==='paired') pairs=users.map((u,i)=>[u,passes[i]||passes[0]]);
+  else if(attackMode==='spray') pairs=users.map(u=>[u,passes[0]]);
+
+  document.getElementById('progress-section').style.display='';
+  logReq('log-info',`━━ Login brute-force: ${pairs.length} attempts on ${path} ━━`);
+
+  for(let i=0;i<pairs.length;i++){
+    if(stopFlag){logReq('log-info','  ■ Stopped');break;}
+    const [u,p]=pairs[i];
+    const pct=Math.round(i/pairs.length*100);
+    document.getElementById('prog-bar').style.width=pct+'%';
+    document.getElementById('prog-pct').textContent=pct+'%';
+    document.getElementById('prog-label').textContent=`${i+1}/${pairs.length}: ${u}:${p}`;
+
+    logReq('log-send',`<span class="prompt">POST</span> ${path} user=<b>${u}</b> pass=<span style="color:var(--red)">${p}</span>`);
+    const res=await doRequest('POST',path,u,p);
+    sent++;
+    if(res.error){logReq('log-err',`  ERROR: ${res.error}`);}
+    else{
+      const code=parseInt((res.result||'').split(' ')[1])||0;
+      if(code===200){ok200++;logReq('log-fail',`  ← ${res.result} (invalid creds page returned)`);}
+      else if(code>=300&&code<400){red302++;logReq('log-recv',`  ← ${res.result}`);}
+      else{err4xx++;logReq('log-err',`  ← ${res.result}`);}
+      showResponse(res);
+    }
+    updateStats();
+    if(delay>0) await sleep(delay);
+  }
+  logReq('log-info',`━━ Done: ${sent} requests ━━`);
+}
+
+async function runPathScan(){
+  const paths=document.getElementById('sc-paths').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const uaSel=document.getElementById('sc-ua').value;
+  const ua=uaSel==='custom'?document.getElementById('sc-ua-text').value:uaSel;
+  const delay=parseInt(document.getElementById('sc-delay').value)||100;
+
+  document.getElementById('scanResultsCard').style.display='';
+  document.getElementById('progress-section').style.display='';
+  document.getElementById('scanBody').innerHTML='';
+  logReq('log-info',`━━ Path scan: ${paths.length} paths — UA: ${ua.slice(0,40)} ━━`);
+
+  let found=0;
+  for(let i=0;i<paths.length;i++){
+    if(stopFlag){logReq('log-info','  ■ Stopped');break;}
+    const pct=Math.round(i/paths.length*100);
+    document.getElementById('prog-bar').style.width=pct+'%';
+    document.getElementById('prog-pct').textContent=pct+'%';
+    document.getElementById('prog-label').textContent=`${i+1}/${paths.length}: ${paths[i]}`;
+
+    const res=await doRequest('GET',paths[i],'','',{'User-Agent':ua});
+    sent++;
+    const code=parseInt((res.result||'').split(' ')[1])||0;
+    if(code===200){ok200++;found++;}
+    else if(code>=300&&code<400) red302++;
+    else err4xx++;
+
+    const cls=code===200?'s200':code>=300&&code<400?'s302':'s4xx';
+    const note=code===200?'⚠ Login page found':code===302?'→ Redirect':code===404?'Not found':'';
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="log-path">${paths[i]}</td>
+      <td class="${cls}">${code}</td>
+      <td>${(res.result||'error').split(' ').slice(1).join(' ')}</td>
+      <td style="color:${code===200?'var(--amber)':'var(--t2)'}">${note}</td>`;
+    document.getElementById('scanBody').appendChild(tr);
+    document.getElementById('scan-summary').textContent=`${found} found, ${i+1} scanned`;
+    if(code===200) showResponse(res);
+    logReq(`log-${code===200?'ok':code>=300&&code<400?'recv':'info'}`,
+      `  ${code===200?'[FOUND]':code>=300?'[REDIR]':'[    ]'} ${paths[i]} — ${res.result||'error'}`);
+    updateStats();
+    if(delay>0) await sleep(delay);
+  }
+  logReq('log-info',`━━ Scan done: ${found} pages found out of ${sent} requests ━━`);
+}
+
+async function runRaw(){
+  const path=document.getElementById('raw-path').value;
+  const user=document.getElementById('raw-user')?.value||'';
+  const pass=document.getElementById('raw-pass')?.value||'';
+  const hdrs=getCustomHeaders();
+  logReq('log-info',`━━ Raw ${httpMethod} ${path} ━━`);
+  logReq('log-send',`<span class="prompt">${httpMethod}</span> ${path}`);
+  if(Object.keys(hdrs).length) logReq('log-info','  Headers: '+JSON.stringify(hdrs));
+  const res=await doRequest(httpMethod,path,user,pass,hdrs);
+  sent++;
+  const code=parseInt((res.result||'').split(' ')[1])||0;
+  if(code===200) ok200++;
+  else if(code>=300&&code<400) red302++;
+  else err4xx++;
+  logReq('log-recv',`  ← ${res.result||'error'}`);
+  showResponse(res);
+  updateStats();
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+// wordlist counters
+document.getElementById('lb-users').addEventListener('input',e=>{
+  document.getElementById('lb-u-count').textContent=e.target.value.split('\n').filter(s=>s.trim()).length+' usernames';
+});
+document.getElementById('lb-passes').addEventListener('input',e=>{
+  document.getElementById('lb-p-count').textContent=e.target.value.split('\n').filter(s=>s.trim()).length+' passwords';
+});
+document.getElementById('sc-paths').addEventListener('input',e=>{
+  document.getElementById('sc-count').textContent=e.target.value.split('\n').filter(s=>s.trim()).length+' paths';
+});
+
+setInterval(updateStats,1000);
+</script>
+</body>
+</html>

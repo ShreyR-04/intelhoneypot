@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  honeypot:
+    build: .
+    container_name: honeypot
+    restart: always
+    ports:
+      # Map honeypot services to host ports
+      - "2222:2222"   # SSH
+      - "2121:2121"   # FTP
+      - "8080:8080"   # HTTP
+      - "7070:7070"   # API & Dashboard
+    volumes:
+      # Persist database and logs on host
+      - ./db:/app/db
+      - ./logs:/app/logs
+    environment:
+      # Optional: Add any environment variables here
+      PYTHONUNBUFFERED: 1
+    networks:
+      - honeypot-net
+
+networks:
+  honeypot-net:
+    driver: bridge
